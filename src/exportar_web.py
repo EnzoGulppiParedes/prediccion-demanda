@@ -10,7 +10,14 @@ SEMANAL_PARQUET = ROOT / "data" / "processed" / "semanal.parquet"
 PREDS_LGB_PARQUET = ROOT / "data" / "processed" / "predicciones.parquet"
 PREDS_TW_PARQUET = ROOT / "data" / "processed" / "predicciones_inventario.parquet"
 PREDS_LIN_PARQUET = ROOT / "data" / "processed" / "predicciones_lineal.parquet"
+GRUPOS_PARQUET = ROOT / "data" / "processed" / "grupos.parquet"
 OUTPUT_JSON = ROOT / "web" / "public" / "datos" / "datos.json"
+
+GROUP_ORDER = [
+    ("Estables", "Se venden parejo casi todo el año."),
+    ("Suben a fin de año", "Se venden más entre septiembre y noviembre."),
+    ("Con picos", "De repente llega un pedido muy grande."),
+]
 
 METHOD_SPECS = [
     ("lightgbm", "LightGBM", "LightGBM (L1)"),
@@ -31,6 +38,7 @@ def main() -> None:
     lgb_sql = PREDS_LGB_PARQUET.as_posix().replace("'", "''")
     tw_sql = PREDS_TW_PARQUET.as_posix().replace("'", "''")
     lin_sql = PREDS_LIN_PARQUET.as_posix().replace("'", "''")
+    grp_sql = GRUPOS_PARQUET.as_posix().replace("'", "''")
 
     con = duckdb.connect()
     try:
@@ -227,7 +235,48 @@ def main() -> None:
                 "tweedie": {"wape": w_tw, "sesgo": safe_ratio(et, sr)},
             }
 
-        # 6. Serie semanal completa + predicciones por producto
+        # 6. Grupos: cantidad, 3 ejemplos con más unidades en prueba y WAPE en prueba
+        group_metrics_rows = con.execute(
+            f"""
+            SELECT
+                g.grupo,
+                COUNT(DISTINCT p.stock_code) AS cantidad,
+                SUM(p.real) AS sr,
+                SUM(ABS(p.real - p.referencia)) AS ar,
+                SUM(ABS(p.real - p.lightgbm)) AS al,
+                SUM(ABS(p.real - p.lineal)) AS ai,
+                SUM(ABS(p.real - p.tweedie)) AS at
+            FROM all_preds p
+            INNER JOIN read_parquet('{grp_sql}') g ON p.stock_code = g.stock_code
+            WHERE p.periodo = 'prueba'
+            GROUP BY 1
+            """
+        ).fetchall()
+
+        group_examples_rows = con.execute(
+            f"""
+            WITH prod_test AS (
+                SELECT
+                    g.grupo,
+                    p.stock_code,
+                    SUM(p.real) AS unidades_prueba,
+                    ROW_NUMBER() OVER (
+                        PARTITION BY g.grupo
+                        ORDER BY SUM(p.real) DESC, p.stock_code ASC
+                    ) AS rn
+                FROM all_preds p
+                INNER JOIN read_parquet('{grp_sql}') g ON p.stock_code = g.stock_code
+                WHERE p.periodo = 'prueba'
+                GROUP BY 1, 2
+            )
+            SELECT grupo, stock_code
+            FROM prod_test
+            WHERE rn <= 3
+            ORDER BY grupo, rn
+            """
+        ).fetchall()
+
+        # 7. Serie semanal completa + predicciones por producto
         series_rows = con.execute(
             f"""
             SELECT
@@ -294,6 +343,34 @@ def main() -> None:
             "productos_ganados_ref": prod_wins[key],
         }
 
+    group_examples_map: dict[str, list[str]] = {}
+    for grupo, code in group_examples_rows:
+        group_examples_map.setdefault(grupo, []).append(desc_map.get(code, code))
+
+    group_metrics_map: dict[str, dict] = {}
+    for grupo, cantidad, sr, ar, al, ai, at in group_metrics_rows:
+        group_metrics_map[grupo] = {
+            "cantidad": int(cantidad),
+            "wape_prueba": {
+                "referencia": safe_ratio(ar, sr),
+                "lightgbm": safe_ratio(al, sr),
+                "lineal": safe_ratio(ai, sr),
+                "tweedie": safe_ratio(at, sr),
+            },
+        }
+
+    grupos = [
+        {
+            "nombre": nombre,
+            "descripcion": descripcion,
+            "cantidad": group_metrics_map[nombre]["cantidad"],
+            "ejemplos": group_examples_map.get(nombre, []),
+            "wape_prueba": group_metrics_map[nombre]["wape_prueba"],
+        }
+        for nombre, descripcion in GROUP_ORDER
+        if nombre in group_metrics_map
+    ]
+
     payload = {
         "resumen": {
             "n_productos": len(productos),
@@ -308,6 +385,7 @@ def main() -> None:
             },
             "metodos": metodos,
         },
+        "grupos": grupos,
         "productos": productos,
     }
 

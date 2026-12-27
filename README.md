@@ -23,6 +23,7 @@ python src\referencia.py
 python src\modelo.py
 python src\modelo_inventario.py
 python src\modelo_lineal.py
+python src\grupos.py
 python src\exportar_web.py
 ```
 
@@ -41,15 +42,16 @@ npm run build
 - `src\modelo.py` entrena y evalúa el modelo LightGBM, guarda `data/processed/predicciones.parquet` y genera el reporte en [docs/modelo.md](docs/modelo.md).
 - `src\modelo_inventario.py` entrena y evalúa el modelo LightGBM Tweedie para inventario, guarda `data/processed/predicciones_inventario.parquet` y genera el reporte en [docs/modelo_inventario.md](docs/modelo_inventario.md).
 - `src\modelo_lineal.py` entrena y evalúa la regresión lineal Ridge, guarda `data/processed/predicciones_lineal.parquet` y genera el reporte en [docs/modelo_lineal.md](docs/modelo_lineal.md).
-- `src\exportar_web.py` genera `web/public/datos/datos.json` con los resultados de los tres modelos y la referencia para la interfaz web en `web/`.
+- `src\grupos.py` agrupa los productos con K-Means sobre entrenamiento, guarda `data/processed/grupos.parquet` y genera el reporte en [docs/grupos.md](docs/grupos.md).
+- `src\exportar_web.py` genera `web/public/datos/datos.json` con los resultados de los tres modelos, la referencia y los grupos de productos para la interfaz web en `web/`.
 
 ## Estructura
 ```
 data/raw/         Datos originales (no se suben)
 data/processed/   Datos limpios (no se suben)
-src/              Código (explorar.py, limpiar.py, referencia.py, modelo.py, modelo_inventario.py, modelo_lineal.py, exportar_web.py)
-docs/             Documentación (exploracion.md, limpieza.md, referencia.md, modelo.md, modelo_inventario.md, modelo_lineal.md)
-web/              Aplicación web (Vite + React + Recharts)
+src/              Código (explorar.py, limpiar.py, referencia.py, modelo.py, modelo_inventario.py, modelo_lineal.py, grupos.py, exportar_web.py)
+docs/             Documentación (exploracion.md, limpieza.md, referencia.md, modelo.md, modelo_inventario.md, modelo_lineal.md, grupos.md)
+web/              Aplicación web por pestañas (Vite + React + Recharts)
 requirements.txt  Dependencias con versiones fijas
 ```
 
