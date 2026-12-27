@@ -19,19 +19,31 @@ python src\explorar.py
 python src\limpiar.py
 python src\referencia.py
 python src\modelo.py
+python src\exportar_web.py
+```
+
+Para ejecutar o compilar la aplicación web:
+
+```powershell
+cd web
+npm install
+npm run dev
+npm run build
 ```
 
 - `src\explorar.py` lee `data/raw/online_retail_II.xlsx` y genera el reporte en [docs/exploracion.md](docs/exploracion.md).
 - `src\limpiar.py` limpia los datos originales, exporta `data/processed/ventas_limpias.parquet` y `data/processed/demanda_diaria.parquet`, y genera el reporte en [docs/limpieza.md](docs/limpieza.md).
 - `src\referencia.py` genera el panel semanal `data/processed/semanal.parquet` y evalúa las predicciones de referencia en [docs/referencia.md](docs/referencia.md).
 - `src\modelo.py` entrena y evalúa el modelo LightGBM, guarda `data/processed/predicciones.parquet` y genera el reporte en [docs/modelo.md](docs/modelo.md).
+- `src\exportar_web.py` genera `web/public/datos/datos.json` para la interfaz web en `web/`.
 
 ## Estructura
 ```
 data/raw/         Datos originales (no se suben)
 data/processed/   Datos limpios (no se suben)
-src/              Código (explorar.py, limpiar.py, referencia.py, modelo.py)
+src/              Código (explorar.py, limpiar.py, referencia.py, modelo.py, exportar_web.py)
 docs/             Documentación (exploracion.md, limpieza.md, referencia.md, modelo.md)
+web/              Aplicación web (Vite + React + Recharts)
 requirements.txt  Dependencias con versiones fijas
 ```
 
@@ -39,7 +51,7 @@ requirements.txt  Dependencias con versiones fijas
 - [x] 1. Exploración
 - [x] 2. Limpieza ([docs/limpieza.md](docs/limpieza.md))
 - [x] 3. Modelo ([docs/referencia.md](docs/referencia.md), [docs/modelo.md](docs/modelo.md))
-- [ ] 4. Web
+- [x] 4. Web
 
 ## Hallazgos
 - El archivo contiene dos hojas (`Year 2009-2010` con 525,461 filas y `Year 2010-2011` con 541,910 filas), sumando 1,067,371 registros y 8 columnas entre el 2009-12-01 y el 2011-12-09.
