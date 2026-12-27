@@ -36,6 +36,17 @@ function fmtUnits(value) {
   });
 }
 
+function fmtAxisUnits(value) {
+  if (value === null || value === undefined || Number.isNaN(value)) {
+    return "";
+  }
+  const n = Number(value);
+  if (Math.abs(n) >= 1000) {
+    return `${(n / 1000).toLocaleString("es-ES", { maximumFractionDigits: 1 })}k`;
+  }
+  return n.toLocaleString("es-ES", { maximumFractionDigits: 0 });
+}
+
 function fmtShortDate(isoDate) {
   if (!isoDate) return "";
   const [year, month, day] = isoDate.split("-");
@@ -158,6 +169,67 @@ export default function App() {
     }).length;
   }, [data]);
 
+  const { weeklyTotals, reliability } = useMemo(() => {
+    if (!data?.productos) {
+      return {
+        weeklyTotals: [],
+        reliability: { testWeeks: 0, winsWeeks: 0, underWeeks: 0 },
+      };
+    }
+
+    const byWeek = new Map();
+    for (const product of data.productos) {
+      for (const pt of product.serie) {
+        if (pt.periodo !== "validación" && pt.periodo !== "prueba") continue;
+        let acc = byWeek.get(pt.semana);
+        if (!acc) {
+          acc = {
+            semana: pt.semana,
+            periodo: pt.periodo,
+            real: 0,
+            modelo: 0,
+            referencia: 0,
+            absErrModelo: 0,
+            absErrReferencia: 0,
+          };
+          byWeek.set(pt.semana, acc);
+        }
+        const real = Number(pt.real ?? 0);
+        const mod = Number(pt.modelo ?? 0);
+        const ref = Number(pt.referencia ?? 0);
+        acc.real += real;
+        acc.modelo += mod;
+        acc.referencia += ref;
+        acc.absErrModelo += Math.abs(real - mod);
+        acc.absErrReferencia += Math.abs(real - ref);
+      }
+    }
+
+    const totals = Array.from(byWeek.values())
+      .sort((a, b) => a.semana.localeCompare(b.semana))
+      .map((w) => ({
+        ...w,
+        real: Math.round(w.real),
+        modelo: Math.round(w.modelo * 100) / 100,
+        referencia: Math.round(w.referencia * 100) / 100,
+      }));
+
+    const testOnly = totals.filter((w) => w.periodo === "prueba");
+    const winsWeeks = testOnly.filter(
+      (w) => w.absErrModelo < w.absErrReferencia
+    ).length;
+    const underWeeks = testOnly.filter((w) => w.modelo < w.real).length;
+
+    return {
+      weeklyTotals: totals,
+      reliability: {
+        testWeeks: testOnly.length,
+        winsWeeks,
+        underWeeks,
+      },
+    };
+  }, [data]);
+
   if (error) {
     return (
       <main className="page">
@@ -235,6 +307,138 @@ export default function App() {
           Sesgo: negativo significa que se predice menos de lo vendido.
         </p>
       </div>
+
+      <section className="card panel" aria-labelledby="totales-titulo">
+        <h2 id="totales-titulo" className="section-title">
+          Ventas totales por semana ({resumen.n_productos} productos)
+        </h2>
+
+        <div className="period-legend">
+          {valPeriod && (
+            <span className="period-pill">
+              <span className="swatch swatch-val" />
+              Validación ({valPeriod.inicio} a {valPeriod.fin})
+            </span>
+          )}
+          {testPeriod && (
+            <span className="period-pill">
+              <span className="swatch swatch-test" />
+              Prueba ({testPeriod.inicio} a {testPeriod.fin})
+            </span>
+          )}
+        </div>
+
+        <div className="chart-box">
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart
+              data={weeklyTotals}
+              margin={{ top: 12, right: 12, left: 0, bottom: 4 }}
+            >
+              <CartesianGrid stroke="rgba(148, 163, 184, 0.12)" strokeDasharray="3 3" />
+
+              {valPeriod && (
+                <ReferenceArea
+                  x1={valPeriod.inicio}
+                  x2={valPeriod.fin}
+                  fill="#38bdf8"
+                  fillOpacity={0.08}
+                  ifOverflow="extendDomain"
+                />
+              )}
+              {testPeriod && (
+                <ReferenceArea
+                  x1={testPeriod.inicio}
+                  x2={testPeriod.fin}
+                  fill="#f59e0b"
+                  fillOpacity={0.09}
+                  ifOverflow="extendDomain"
+                />
+              )}
+
+              {testPeriod && (
+                <ReferenceLine
+                  x={testPeriod.inicio}
+                  stroke="#f59e0b"
+                  strokeOpacity={0.7}
+                  strokeDasharray="4 4"
+                />
+              )}
+
+              <XAxis
+                dataKey="semana"
+                tickFormatter={fmtShortDate}
+                stroke="#a8b5c8"
+                tick={{ fill: "#a8b5c8", fontSize: 11 }}
+                minTickGap={32}
+              />
+              <YAxis
+                tickFormatter={fmtAxisUnits}
+                stroke="#a8b5c8"
+                tick={{ fill: "#a8b5c8", fontSize: 11 }}
+                width={46}
+              />
+              <Tooltip content={<CustomTooltip />} />
+              <Legend
+                wrapperStyle={{ fontSize: "12px", paddingTop: "8px", color: "#e2e8f0" }}
+              />
+
+              <Line
+                type="linear"
+                dataKey="real"
+                name="Real"
+                stroke="#e2e8f0"
+                strokeWidth={2}
+                dot={false}
+                isAnimationActive={false}
+              />
+              <Line
+                type="linear"
+                dataKey="modelo"
+                name="Modelo (LightGBM)"
+                stroke="#38bdf8"
+                strokeWidth={2.2}
+                dot={false}
+                isAnimationActive={false}
+              />
+              <Line
+                type="linear"
+                dataKey="referencia"
+                name="Referencia (promedio móvil)"
+                stroke="#f59e0b"
+                strokeWidth={1.8}
+                strokeDasharray="5 4"
+                dot={false}
+                isAnimationActive={false}
+              />
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+
+        <div className="reliability-box">
+          <h3 className="subsection-title">¿Qué tan confiable es?</h3>
+          <ul className="reliability-list">
+            <li>
+              El error equivale a <strong>{fmtPct(prueba.wape_modelo)}</strong> de lo vendido,
+              producto por producto.
+            </li>
+            <li>
+              Tiene menos error que el promedio simple en{" "}
+              <strong>
+                {reliability.winsWeeks} de {reliability.testWeeks}
+              </strong>{" "}
+              semanas.
+            </li>
+            <li>
+              Predijo menos de lo vendido en{" "}
+              <strong>
+                {reliability.underWeeks} de {reliability.testWeeks}
+              </strong>{" "}
+              semanas.
+            </li>
+            <li>Sirve como orientación; no basta para decidir inventario por sí solo.</li>
+          </ul>
+        </div>
+      </section>
 
       <section className="card panel" aria-label="Evolución semanal por producto">
         <div className="panel-controls">
@@ -396,7 +600,7 @@ export default function App() {
               />
 
               <Line
-                type="monotone"
+                type="linear"
                 dataKey="real"
                 name="Real"
                 stroke="#e2e8f0"
@@ -405,7 +609,7 @@ export default function App() {
                 isAnimationActive={false}
               />
               <Line
-                type="monotone"
+                type="linear"
                 dataKey="modelo"
                 name="Modelo (LightGBM)"
                 stroke="#38bdf8"
@@ -415,7 +619,7 @@ export default function App() {
                 isAnimationActive={false}
               />
               <Line
-                type="monotone"
+                type="linear"
                 dataKey="referencia"
                 name="Referencia (promedio móvil)"
                 stroke="#f59e0b"
@@ -428,6 +632,49 @@ export default function App() {
             </LineChart>
           </ResponsiveContainer>
         </div>
+      </section>
+
+      <section className="card panel" aria-labelledby="como-se-hizo-titulo">
+        <div className="section-header-row">
+          <h2 id="como-se-hizo-titulo" className="section-title">
+            Cómo se hizo
+          </h2>
+          <a
+            className="code-link"
+            href="https://github.com/EnzoGulppiParedes/prediccion-demanda"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Ver código
+          </a>
+        </div>
+        <ol className="steps-grid">
+          <li className="step-item">
+            <span className="step-label">1. Datos</span>
+            <p className="step-desc">
+              Registros transaccionales del conjunto Online Retail II (UCI).
+            </p>
+          </li>
+          <li className="step-item">
+            <span className="step-label">2. Limpieza</span>
+            <p className="step-desc">
+              Depuración de solapamientos, códigos administrativos y anulaciones con Python y
+              DuckDB.
+            </p>
+          </li>
+          <li className="step-item">
+            <span className="step-label">3. Modelo</span>
+            <p className="step-desc">
+              LightGBM a una semana vista, comparado con un promedio móvil de cuatro semanas.
+            </p>
+          </li>
+          <li className="step-item">
+            <span className="step-label">4. Web</span>
+            <p className="step-desc">
+              Interfaz estática en React y Recharts alimentada desde un único archivo JSON.
+            </p>
+          </li>
+        </ol>
       </section>
 
       <section className="card" aria-labelledby="limitaciones-titulo">
