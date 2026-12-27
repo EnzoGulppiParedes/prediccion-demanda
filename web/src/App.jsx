@@ -64,7 +64,7 @@ export default function App() {
   const [selectedCode, setSelectedCode] = useState("");
   const [query, setQuery] = useState("");
   const [dropdownOpen, setDropdownOpen] = useState(false);
-  const [viewMode, setViewMode] = useState("completo");
+  const [viewMode, setViewMode] = useState("evaluacion");
   const selectorRef = useRef(null);
 
   useEffect(() => {
@@ -80,9 +80,15 @@ export default function App() {
         if (!active) return;
         setData(json);
         if (json.productos && json.productos.length > 0) {
-          const first = json.productos[0];
-          setSelectedCode(first.stock_code);
-          setQuery(`${first.stock_code} — ${first.descripcion}`);
+          const sortedByWape = [...json.productos].sort((a, b) => {
+            const wa = a.metricas_prueba?.wape_modelo ?? Number.POSITIVE_INFINITY;
+            const wb = b.metricas_prueba?.wape_modelo ?? Number.POSITIVE_INFINITY;
+            return wa - wb;
+          });
+          const midIndex = Math.floor((sortedByWape.length - 1) / 2);
+          const initial = sortedByWape[midIndex];
+          setSelectedCode(initial.stock_code);
+          setQuery(`${initial.stock_code} — ${initial.descripcion}`);
         }
       })
       .catch((err) => {
@@ -140,6 +146,15 @@ export default function App() {
     }
     return selectedProduct.serie;
   }, [selectedProduct, viewMode]);
+
+  const modelWinsCount = useMemo(() => {
+    if (!data?.productos) return 0;
+    return data.productos.filter((p) => {
+      const wm = p.metricas_prueba?.wape_modelo;
+      const wr = p.metricas_prueba?.wape_referencia;
+      return wm !== null && wr !== null && wm < wr;
+    }).length;
+  }, [data]);
 
   if (error) {
     return (
@@ -205,6 +220,19 @@ export default function App() {
           <span className="kpi-sub">Promedio móvil en prueba</span>
         </article>
       </section>
+
+      <div className="kpi-notes">
+        <p className="kpi-wins">
+          El modelo tiene menor error que la referencia en {modelWinsCount} de{" "}
+          {resumen.n_productos} productos
+        </p>
+        <p className="kpi-glossary">
+          WAPE: error total dividido por las ventas totales. Menor es mejor.
+        </p>
+        <p className="kpi-glossary">
+          Sesgo: negativo significa que se predice menos de lo vendido.
+        </p>
+      </div>
 
       <section className="card panel" aria-label="Evolución semanal por producto">
         <div className="panel-controls">
