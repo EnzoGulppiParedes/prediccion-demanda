@@ -21,6 +21,8 @@ python src\explorar.py
 python src\limpiar.py
 python src\referencia.py
 python src\modelo.py
+python src\modelo_inventario.py
+python src\modelo_lineal.py
 python src\exportar_web.py
 ```
 
@@ -37,14 +39,16 @@ npm run build
 - `src\limpiar.py` limpia los datos originales, exporta `data/processed/ventas_limpias.parquet` y `data/processed/demanda_diaria.parquet`, y genera el reporte en [docs/limpieza.md](docs/limpieza.md).
 - `src\referencia.py` genera el panel semanal `data/processed/semanal.parquet` y evalúa las predicciones de referencia en [docs/referencia.md](docs/referencia.md).
 - `src\modelo.py` entrena y evalúa el modelo LightGBM, guarda `data/processed/predicciones.parquet` y genera el reporte en [docs/modelo.md](docs/modelo.md).
-- `src\exportar_web.py` genera `web/public/datos/datos.json` para la interfaz web en `web/`.
+- `src\modelo_inventario.py` entrena y evalúa el modelo LightGBM Tweedie para inventario, guarda `data/processed/predicciones_inventario.parquet` y genera el reporte en [docs/modelo_inventario.md](docs/modelo_inventario.md).
+- `src\modelo_lineal.py` entrena y evalúa la regresión lineal Ridge, guarda `data/processed/predicciones_lineal.parquet` y genera el reporte en [docs/modelo_lineal.md](docs/modelo_lineal.md).
+- `src\exportar_web.py` genera `web/public/datos/datos.json` con los resultados de los tres modelos y la referencia para la interfaz web en `web/`.
 
 ## Estructura
 ```
 data/raw/         Datos originales (no se suben)
 data/processed/   Datos limpios (no se suben)
-src/              Código (explorar.py, limpiar.py, referencia.py, modelo.py, exportar_web.py)
-docs/             Documentación (exploracion.md, limpieza.md, referencia.md, modelo.md)
+src/              Código (explorar.py, limpiar.py, referencia.py, modelo.py, modelo_inventario.py, modelo_lineal.py, exportar_web.py)
+docs/             Documentación (exploracion.md, limpieza.md, referencia.md, modelo.md, modelo_inventario.md, modelo_lineal.md)
 web/              Aplicación web (Vite + React + Recharts)
 requirements.txt  Dependencias con versiones fijas
 ```
@@ -52,7 +56,7 @@ requirements.txt  Dependencias con versiones fijas
 ## Avance
 - [x] 1. Exploración
 - [x] 2. Limpieza ([docs/limpieza.md](docs/limpieza.md))
-- [x] 3. Modelo ([docs/referencia.md](docs/referencia.md), [docs/modelo.md](docs/modelo.md))
+- [x] 3. Modelo ([docs/referencia.md](docs/referencia.md), [docs/modelo.md](docs/modelo.md), [docs/modelo_inventario.md](docs/modelo_inventario.md), [docs/modelo_lineal.md](docs/modelo_lineal.md))
 - [x] 4. Web
 
 ## Hallazgos

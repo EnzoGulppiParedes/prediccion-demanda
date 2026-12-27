@@ -12,6 +12,8 @@ import {
   YAxis,
 } from "recharts";
 
+const METHOD_ORDER = ["lightgbm", "lineal", "tweedie"];
+
 function fmtPct(value, signed = false) {
   if (value === null || value === undefined || Number.isNaN(value)) {
     return "—";
@@ -74,6 +76,7 @@ function CustomTooltip({ active, payload, label }) {
 export default function App() {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
+  const [selectedMethod, setSelectedMethod] = useState("lightgbm");
   const [selectedCode, setSelectedCode] = useState("");
   const [query, setQuery] = useState("");
   const [dropdownOpen, setDropdownOpen] = useState(false);
@@ -94,8 +97,8 @@ export default function App() {
         setData(json);
         if (json.productos && json.productos.length > 0) {
           const sortedByWape = [...json.productos].sort((a, b) => {
-            const wa = a.metricas_prueba?.wape_modelo ?? Number.POSITIVE_INFINITY;
-            const wb = b.metricas_prueba?.wape_modelo ?? Number.POSITIVE_INFINITY;
+            const wa = a.metricas_prueba?.lightgbm?.wape ?? Number.POSITIVE_INFINITY;
+            const wb = b.metricas_prueba?.lightgbm?.wape ?? Number.POSITIVE_INFINITY;
             return wa - wb;
           });
           const midIndex = Math.floor((sortedByWape.length - 1) / 2);
@@ -160,22 +163,8 @@ export default function App() {
     return selectedProduct.serie;
   }, [selectedProduct, viewMode]);
 
-  const modelWinsCount = useMemo(() => {
-    if (!data?.productos) return 0;
-    return data.productos.filter((p) => {
-      const wm = p.metricas_prueba?.wape_modelo;
-      const wr = p.metricas_prueba?.wape_referencia;
-      return wm !== null && wr !== null && wm < wr;
-    }).length;
-  }, [data]);
-
-  const { weeklyTotals, reliability } = useMemo(() => {
-    if (!data?.productos) {
-      return {
-        weeklyTotals: [],
-        reliability: { testWeeks: 0, winsWeeks: 0, underWeeks: 0 },
-      };
-    }
+  const weeklyTotals = useMemo(() => {
+    if (!data?.productos) return [];
 
     const byWeek = new Map();
     for (const product of data.productos) {
@@ -189,23 +178,16 @@ export default function App() {
             real: 0,
             modelo: 0,
             referencia: 0,
-            absErrModelo: 0,
-            absErrReferencia: 0,
           };
           byWeek.set(pt.semana, acc);
         }
-        const real = Number(pt.real ?? 0);
-        const mod = Number(pt.modelo ?? 0);
-        const ref = Number(pt.referencia ?? 0);
-        acc.real += real;
-        acc.modelo += mod;
-        acc.referencia += ref;
-        acc.absErrModelo += Math.abs(real - mod);
-        acc.absErrReferencia += Math.abs(real - ref);
+        acc.real += Number(pt.real ?? 0);
+        acc.modelo += Number(pt[selectedMethod] ?? 0);
+        acc.referencia += Number(pt.referencia ?? 0);
       }
     }
 
-    const totals = Array.from(byWeek.values())
+    return Array.from(byWeek.values())
       .sort((a, b) => a.semana.localeCompare(b.semana))
       .map((w) => ({
         ...w,
@@ -213,22 +195,7 @@ export default function App() {
         modelo: Math.round(w.modelo * 100) / 100,
         referencia: Math.round(w.referencia * 100) / 100,
       }));
-
-    const testOnly = totals.filter((w) => w.periodo === "prueba");
-    const winsWeeks = testOnly.filter(
-      (w) => w.absErrModelo < w.absErrReferencia
-    ).length;
-    const underWeeks = testOnly.filter((w) => w.modelo < w.real).length;
-
-    return {
-      weeklyTotals: totals,
-      reliability: {
-        testWeeks: testOnly.length,
-        winsWeeks,
-        underWeeks,
-      },
-    };
-  }, [data]);
+  }, [data, selectedMethod]);
 
   if (error) {
     return (
@@ -247,10 +214,12 @@ export default function App() {
   }
 
   const { resumen } = data;
-  const { prueba } = resumen;
+  const { referencia, metodos } = resumen;
+  const activeMethod = metodos[selectedMethod] || metodos.lightgbm;
   const valPeriod = resumen.periodos["validación"];
   const testPeriod = resumen.periodos["prueba"];
-  const prodMetrics = selectedProduct.metricas_prueba;
+  const prodMethodMetrics = selectedProduct.metricas_prueba[selectedMethod];
+  const prodRefMetrics = selectedProduct.metricas_prueba.referencia;
 
   function handleSelectProduct(product) {
     setSelectedCode(product.stock_code);
@@ -263,42 +232,63 @@ export default function App() {
       <header className="header">
         <h1>Predicción de demanda semanal</h1>
         <p className="subtitle">
-          Pronóstico a una semana vista con LightGBM frente al promedio móvil de cuatro
-          semanas para los {resumen.n_productos} productos con mayores ingresos de una tienda
-          online británica.
+          Pronóstico a una semana vista para los {resumen.n_productos} productos con mayores
+          ingresos de una tienda online británica, comparando tres modelos con el promedio
+          móvil de cuatro semanas.
         </p>
       </header>
+
+      <section className="method-bar" aria-label="Selector de método">
+        <span className="method-label">Método</span>
+        <div className="method-group" role="group" aria-label="Elegir método de predicción">
+          {METHOD_ORDER.map((key) => {
+            const m = metodos[key];
+            if (!m) return null;
+            return (
+              <button
+                type="button"
+                key={key}
+                className={`method-btn${selectedMethod === key ? " active" : ""}`}
+                onClick={() => setSelectedMethod(key)}
+                aria-pressed={selectedMethod === key}
+              >
+                {m.nombre}
+              </button>
+            );
+          })}
+        </div>
+      </section>
 
       <section className="kpi-grid" aria-label="Métricas globales en periodo de prueba">
         <article className="card kpi-card">
           <span className="kpi-label">WAPE modelo</span>
-          <span className="kpi-value accent">{fmtPct(prueba.wape_modelo)}</span>
-          <span className="kpi-sub">LightGBM en prueba</span>
+          <span className="kpi-value accent">{fmtPct(activeMethod.wape)}</span>
+          <span className="kpi-sub">{activeMethod.nombre} en prueba</span>
         </article>
 
         <article className="card kpi-card">
           <span className="kpi-label">WAPE referencia</span>
-          <span className="kpi-value">{fmtPct(prueba.wape_referencia)}</span>
+          <span className="kpi-value">{fmtPct(referencia.wape)}</span>
           <span className="kpi-sub">Promedio móvil en prueba</span>
         </article>
 
         <article className="card kpi-card">
           <span className="kpi-label">Sesgo modelo</span>
-          <span className="kpi-value accent">{fmtPct(prueba.sesgo_modelo, true)}</span>
-          <span className="kpi-sub">LightGBM en prueba</span>
+          <span className="kpi-value accent">{fmtPct(activeMethod.sesgo, true)}</span>
+          <span className="kpi-sub">{activeMethod.nombre} en prueba</span>
         </article>
 
         <article className="card kpi-card">
           <span className="kpi-label">Sesgo referencia</span>
-          <span className="kpi-value">{fmtPct(prueba.sesgo_referencia, true)}</span>
+          <span className="kpi-value">{fmtPct(referencia.sesgo, true)}</span>
           <span className="kpi-sub">Promedio móvil en prueba</span>
         </article>
       </section>
 
       <div className="kpi-notes">
         <p className="kpi-wins">
-          El modelo tiene menor error que la referencia en {modelWinsCount} de{" "}
-          {resumen.n_productos} productos
+          El modelo tiene menor error que la referencia en {activeMethod.productos_ganados_ref}{" "}
+          de {resumen.n_productos} productos
         </p>
         <p className="kpi-glossary">
           WAPE: error total dividido por las ventas totales. Menor es mejor.
@@ -394,7 +384,7 @@ export default function App() {
               <Line
                 type="linear"
                 dataKey="modelo"
-                name="Modelo (LightGBM)"
+                name={activeMethod.nombre}
                 stroke="#38bdf8"
                 strokeWidth={2.2}
                 dot={false}
@@ -418,20 +408,20 @@ export default function App() {
           <h3 className="subsection-title">¿Qué tan confiable es?</h3>
           <ul className="reliability-list">
             <li>
-              El error equivale a <strong>{fmtPct(prueba.wape_modelo)}</strong> de lo vendido,
+              El error equivale a <strong>{fmtPct(activeMethod.wape)}</strong> de lo vendido,
               producto por producto.
             </li>
             <li>
               Tiene menos error que el promedio simple en{" "}
               <strong>
-                {reliability.winsWeeks} de {reliability.testWeeks}
+                {activeMethod.semanas_ganadas_ref} de {resumen.semanas_prueba}
               </strong>{" "}
               semanas.
             </li>
             <li>
               Predijo menos de lo vendido en{" "}
               <strong>
-                {reliability.underWeeks} de {reliability.testWeeks}
+                {activeMethod.semanas_menor_vendido} de {resumen.semanas_prueba}
               </strong>{" "}
               semanas.
             </li>
@@ -509,16 +499,16 @@ export default function App() {
           </div>
           <div className="product-metrics">
             <span>
-              WAPE modelo: <strong>{fmtPct(prodMetrics.wape_modelo)}</strong>
+              WAPE modelo: <strong>{fmtPct(prodMethodMetrics?.wape)}</strong>
             </span>
             <span>
-              WAPE ref.: <strong>{fmtPct(prodMetrics.wape_referencia)}</strong>
+              WAPE ref.: <strong>{fmtPct(prodRefMetrics?.wape)}</strong>
             </span>
             <span>
-              Sesgo modelo: <strong>{fmtPct(prodMetrics.sesgo_modelo, true)}</strong>
+              Sesgo modelo: <strong>{fmtPct(prodMethodMetrics?.sesgo, true)}</strong>
             </span>
             <span>
-              Sesgo ref.: <strong>{fmtPct(prodMetrics.sesgo_referencia, true)}</strong>
+              Sesgo ref.: <strong>{fmtPct(prodRefMetrics?.sesgo, true)}</strong>
             </span>
           </div>
         </div>
@@ -610,8 +600,8 @@ export default function App() {
               />
               <Line
                 type="linear"
-                dataKey="modelo"
-                name="Modelo (LightGBM)"
+                dataKey={selectedMethod}
+                name={activeMethod.nombre}
                 stroke="#38bdf8"
                 strokeWidth={2.2}
                 dot={false}
@@ -632,6 +622,136 @@ export default function App() {
             </LineChart>
           </ResponsiveContainer>
         </div>
+      </section>
+
+      <section className="card panel" aria-labelledby="comparacion-titulo">
+        <h2 id="comparacion-titulo" className="section-title">
+          Comparación de métodos (prueba)
+        </h2>
+        <div className="table-scroll">
+          <table className="comparison-table">
+            <thead>
+              <tr>
+                <th>Método</th>
+                <th className="num">WAPE</th>
+                <th className="num">Sesgo</th>
+                <th className="num">Semanas &lt; vendido</th>
+                <th className="num">Semanas ganadas a ref.</th>
+                <th className="num">Productos ganados a ref.</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>{referencia.nombre}</td>
+                <td className="num">{fmtPct(referencia.wape)}</td>
+                <td className="num">{fmtPct(referencia.sesgo, true)}</td>
+                <td className="num">
+                  {referencia.semanas_menor_vendido} de {resumen.semanas_prueba}
+                </td>
+                <td className="num">—</td>
+                <td className="num">—</td>
+              </tr>
+              {METHOD_ORDER.map((key) => {
+                const m = metodos[key];
+                if (!m) return null;
+                const isSelected = key === selectedMethod;
+                return (
+                  <tr key={key} className={isSelected ? "row-active" : undefined}>
+                    <td>{m.nombre}</td>
+                    <td className="num">{fmtPct(m.wape)}</td>
+                    <td className="num">{fmtPct(m.sesgo, true)}</td>
+                    <td className="num">
+                      {m.semanas_menor_vendido} de {resumen.semanas_prueba}
+                    </td>
+                    <td className="num">
+                      {m.semanas_ganadas_ref} de {resumen.semanas_prueba}
+                    </td>
+                    <td className="num">
+                      {m.productos_ganados_ref} de {resumen.n_productos}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="comparison-cards" aria-label="Comparación de métodos en tarjetas">
+          <article className="comparison-card">
+            <h3 className="comparison-card-title">{referencia.nombre}</h3>
+            <dl className="comparison-dl">
+              <div>
+                <dt>WAPE</dt>
+                <dd>{fmtPct(referencia.wape)}</dd>
+              </div>
+              <div>
+                <dt>Sesgo</dt>
+                <dd>{fmtPct(referencia.sesgo, true)}</dd>
+              </div>
+              <div>
+                <dt>Semanas &lt; vendido</dt>
+                <dd>
+                  {referencia.semanas_menor_vendido} de {resumen.semanas_prueba}
+                </dd>
+              </div>
+              <div>
+                <dt>Semanas ganadas a ref.</dt>
+                <dd>—</dd>
+              </div>
+              <div>
+                <dt>Productos ganados a ref.</dt>
+                <dd>—</dd>
+              </div>
+            </dl>
+          </article>
+
+          {METHOD_ORDER.map((key) => {
+            const m = metodos[key];
+            if (!m) return null;
+            const isSelected = key === selectedMethod;
+            return (
+              <article
+                key={key}
+                className={`comparison-card${isSelected ? " active" : ""}`}
+              >
+                <h3 className="comparison-card-title">{m.nombre}</h3>
+                <dl className="comparison-dl">
+                  <div>
+                    <dt>WAPE</dt>
+                    <dd>{fmtPct(m.wape)}</dd>
+                  </div>
+                  <div>
+                    <dt>Sesgo</dt>
+                    <dd>{fmtPct(m.sesgo, true)}</dd>
+                  </div>
+                  <div>
+                    <dt>Semanas &lt; vendido</dt>
+                    <dd>
+                      {m.semanas_menor_vendido} de {resumen.semanas_prueba}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Semanas ganadas a ref.</dt>
+                    <dd>
+                      {m.semanas_ganadas_ref} de {resumen.semanas_prueba}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Productos ganados a ref.</dt>
+                    <dd>
+                      {m.productos_ganados_ref} de {resumen.n_productos}
+                    </dd>
+                  </div>
+                </dl>
+              </article>
+            );
+          })}
+        </div>
+        <p className="comparison-note">
+          LightGBM tiene el menor error, pero es el que más se queda corto. La regresión lineal
+          logra un error parecido quedándose mucho menos corta. Tweedie y la regresión se
+          evaluaron cuando el periodo de prueba ya se había consultado.
+        </p>
       </section>
 
       <section className="card panel" aria-labelledby="como-se-hizo-titulo">
@@ -663,9 +783,10 @@ export default function App() {
             </p>
           </li>
           <li className="step-item">
-            <span className="step-label">3. Modelo</span>
+            <span className="step-label">3. Modelos</span>
             <p className="step-desc">
-              LightGBM a una semana vista, comparado con un promedio móvil de cuatro semanas.
+              LightGBM (L1), LightGBM Tweedie y regresión lineal Ridge a una semana vista,
+              comparados con un promedio móvil de cuatro semanas.
             </p>
           </li>
           <li className="step-item">
@@ -683,10 +804,10 @@ export default function App() {
         </h2>
         <ul className="limitations-list">
           <li>
-            <strong>El modelo subestima la demanda:</strong> en el periodo de prueba presenta un
-            sesgo negativo de {fmtPct(prueba.sesgo_modelo, true)} (frente a{" "}
-            {fmtPct(prueba.sesgo_referencia, true)} de la referencia), consecuencia esperada de
-            optimizar error absoluto (mediana condicional) ante picos de pedidos mayoristas.
+            <strong>El modelo subestima la demanda:</strong> en el periodo de prueba,{" "}
+            {activeMethod.nombre} presenta un sesgo de {fmtPct(activeMethod.sesgo, true)}{" "}
+            (frente a {fmtPct(referencia.sesgo, true)} de la referencia), debido a picos de
+            pedidos mayoristas difíciles de anticipar solo con historial semanal.
           </li>
           <li>
             <strong>Sin variables exógenas:</strong> solo utiliza ventas pasadas y calendario; no
