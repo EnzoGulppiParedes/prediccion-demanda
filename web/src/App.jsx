@@ -38,7 +38,9 @@ function fmtUnits(value) {
 
 function fmtShortDate(isoDate) {
   if (!isoDate) return "";
-  return isoDate.slice(0, 7);
+  const [year, month, day] = isoDate.split("-");
+  if (!year || !month || !day) return isoDate;
+  return `${day}-${month}-${year.slice(2)}`;
 }
 
 function CustomTooltip({ active, payload, label }) {
@@ -381,7 +383,7 @@ export default function App() {
                 tickFormatter={fmtShortDate}
                 stroke="#a8b5c8"
                 tick={{ fill: "#a8b5c8", fontSize: 11 }}
-                minTickGap={28}
+                minTickGap={32}
               />
               <YAxis
                 stroke="#a8b5c8"

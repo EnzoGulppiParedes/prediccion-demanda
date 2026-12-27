@@ -3,6 +3,8 @@
 ## Objetivo
 Predecir la demanda de productos de una tienda online británica y mostrar los resultados en una página web.
 
+Demo publicada: https://enzogulppiparedes.github.io/prediccion-demanda/
+
 ## Datos
 - Fuente: [Online Retail II (UCI)](https://archive.ics.uci.edu/dataset/502/online+retail+ii), de Daqing Chen.
 - Licencia: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
