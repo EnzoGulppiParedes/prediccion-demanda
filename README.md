@@ -18,25 +18,27 @@ pip install -r requirements.txt
 python src\explorar.py
 python src\limpiar.py
 python src\referencia.py
+python src\modelo.py
 ```
 
 - `src\explorar.py` lee `data/raw/online_retail_II.xlsx` y genera el reporte en [docs/exploracion.md](docs/exploracion.md).
 - `src\limpiar.py` limpia los datos originales, exporta `data/processed/ventas_limpias.parquet` y `data/processed/demanda_diaria.parquet`, y genera el reporte en [docs/limpieza.md](docs/limpieza.md).
 - `src\referencia.py` genera el panel semanal `data/processed/semanal.parquet` y evalúa las predicciones de referencia en [docs/referencia.md](docs/referencia.md).
+- `src\modelo.py` entrena y evalúa el modelo LightGBM, guarda `data/processed/predicciones.parquet` y genera el reporte en [docs/modelo.md](docs/modelo.md).
 
 ## Estructura
 ```
 data/raw/         Datos originales (no se suben)
 data/processed/   Datos limpios (no se suben)
-src/              Código (explorar.py, limpiar.py, referencia.py)
-docs/             Documentación (exploracion.md, limpieza.md, referencia.md)
+src/              Código (explorar.py, limpiar.py, referencia.py, modelo.py)
+docs/             Documentación (exploracion.md, limpieza.md, referencia.md, modelo.md)
 requirements.txt  Dependencias con versiones fijas
 ```
 
 ## Avance
 - [x] 1. Exploración
 - [x] 2. Limpieza ([docs/limpieza.md](docs/limpieza.md))
-- [ ] 3. Modelo
+- [x] 3. Modelo ([docs/referencia.md](docs/referencia.md), [docs/modelo.md](docs/modelo.md))
 - [ ] 4. Web
 
 ## Hallazgos
